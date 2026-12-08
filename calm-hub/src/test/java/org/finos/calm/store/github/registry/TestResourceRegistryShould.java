@@ -183,17 +183,22 @@ class TestResourceRegistryShould {
     }
 
     @Test
-    void detect_markdown_standards_in_nested_directories() throws IOException {
+    void ignore_markdown_in_nested_standards_directories_but_keep_adrs() throws IOException {
         Path stdDir = tempDir.resolve("standards/cloud/compute");
         Files.createDirectories(stdDir);
         Files.writeString(stdDir.resolve("vm-sizing.md"), "# VM Sizing Standard\n\nContent here.");
         Files.writeString(stdDir.resolve("README.md"), "# README\n\nIgnored.");
+        Path adrDir = tempDir.resolve("adrs");
+        Files.createDirectories(adrDir);
+        Files.writeString(adrDir.resolve("use-calm.md"), "# Use CALM");
+        Files.writeString(adrDir.resolve("README.md"), "# ADR index");
 
         registryService.rebuild(Map.of("finos", tempDir));
 
-        List<RegistryEntry> entries = registryService.listByType("finos", RegistryResourceType.STANDARD);
-        assertThat(entries, hasSize(1));
-        assertThat(entries.get(0).uniqueId(), equalTo("vm-sizing"));
+        assertThat(registryService.listByType("finos", RegistryResourceType.STANDARD), empty());
+        List<RegistryEntry> adrs = registryService.listByType("finos", RegistryResourceType.ADR);
+        assertThat(adrs, hasSize(1));
+        assertThat(adrs.get(0).filePath(), equalTo(Path.of("adrs/use-calm.md")));
     }
 
     @Test
@@ -225,7 +230,7 @@ class TestResourceRegistryShould {
     }
 
     @Test
-    void keep_a_markdown_standard_whose_sibling_json_is_in_another_directory() throws IOException {
+    void ignore_markdown_even_when_the_only_json_is_in_another_directory() throws IOException {
         Files.createDirectories(tempDir.resolve("standards/a"));
         Files.createDirectories(tempDir.resolve("standards/b"));
         Files.writeString(tempDir.resolve("standards/a/policy.json"), "{\"name\": \"Policy\"}");
@@ -233,7 +238,9 @@ class TestResourceRegistryShould {
 
         registryService.rebuild(Map.of("finos", tempDir));
 
-        assertThat(registryService.listByType("finos", RegistryResourceType.STANDARD), hasSize(2));
+        List<RegistryEntry> entries = registryService.listByType("finos", RegistryResourceType.STANDARD);
+        assertThat(entries, hasSize(1));
+        assertThat(entries.get(0).filePath(), equalTo(Path.of("standards/a/policy.json")));
     }
 
     @Test
@@ -248,17 +255,14 @@ class TestResourceRegistryShould {
     }
 
     @Test
-    void index_a_markdown_file_under_standard_nodes_as_a_standard() throws IOException {
-        // standard-nodes/ is aliased to STANDARD (Office Hours, 2026-09-10, #3052).
+    void ignore_markdown_under_standard_nodes() throws IOException {
         Path bbDir = tempDir.resolve("standard-nodes");
         Files.createDirectories(bbDir);
         Files.writeString(bbDir.resolve("auth-block.md"), "# Auth Block\n\nDescribes the auth standard node.");
 
         registryService.rebuild(Map.of("finos", tempDir));
 
-        List<RegistryEntry> entries = registryService.listByType("finos", RegistryResourceType.STANDARD);
-        assertThat(entries, hasSize(1));
-        assertThat(entries.get(0).uniqueId(), equalTo("auth-block"));
+        assertThat(registryService.listByType("finos", RegistryResourceType.STANDARD), empty());
     }
 
     @Test
